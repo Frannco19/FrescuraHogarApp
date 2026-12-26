@@ -13,51 +13,51 @@ namespace Web.Tests.Helpers;
 
 /// <summary>
 /// Levanta la API en memoria, con usuarios en memoria en lugar de PostgreSQL.
-/// Suma ErroresController y guarda los logs para revisarlos.
+/// Suma ErrorsController y guarda los logs para revisarlos.
 /// </summary>
 public class FrescuraHogarApiFactory : WebApplicationFactory<Program>
 {
     public const string AdminEmail = "admin@test.com";
     public const string Password = "Password1!";
-    public const string ClaveJwt = "clave-solo-para-tests-de-mas-de-32-caracteres";
+    public const string JwtKey = "clave-solo-para-tests-de-mas-de-32-caracteres";
 
     public ConcurrentQueue<string> Logs { get; } = new();
 
-    public Task<HttpClient> CrearClienteAdmin() => CrearCliente(AdminEmail);
+    public Task<HttpClient> CreateAdminClient() => CreateClientFor(AdminEmail);
 
     /// <summary>Hace login y devuelve un cliente que envía el token en cada pedido.</summary>
-    public async Task<HttpClient> CrearCliente(string email)
+    public async Task<HttpClient> CreateClientFor(string email)
     {
         var client = CreateClient();
         var response = await client.PostAsJsonAsync("/api/authentication/login", new { email, password = Password });
         response.EnsureSuccessStatusCode();
 
-        var token = (await response.Content.ReadFromJsonAsync<LoginDePrueba>())!.Token;
+        var token = (await response.Content.ReadFromJsonAsync<TestLogin>())!.Token;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }
 
-    private record LoginDePrueba(string Token);
+    private record TestLogin(string Token);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        builder.ConfigureLogging(logging => logging.AddProvider(new LogEnMemoria(Logs)));
-        builder.UseSetting("AuthenticationService:SecretForKey", ClaveJwt);
-        builder.UseSetting("AdminInicial:Email", AdminEmail);
-        builder.UseSetting("AdminInicial:Password", Password);
+        builder.ConfigureLogging(logging => logging.AddProvider(new InMemoryLogger(Logs)));
+        builder.UseSetting("AuthenticationService:SecretForKey", JwtKey);
+        builder.UseSetting("InitialAdmin:Email", AdminEmail);
+        builder.UseSetting("InitialAdmin:Password", Password);
 
         builder.ConfigureTestServices(services =>
         {
-            services.AddControllers().AddApplicationPart(typeof(ErroresController).Assembly);
+            services.AddControllers().AddApplicationPart(typeof(ErrorsController).Assembly);
 
-            var usuarios = new FakeUsuarioRepository();
-            services.AddSingleton<IUsuarioRepository>(usuarios);
-            services.AddSingleton<IUnitOfWork>(usuarios);
+            var users = new FakeUserRepository();
+            services.AddSingleton<IUserRepository>(users);
+            services.AddSingleton<IUnitOfWork>(users);
         });
     }
 
-    private sealed class LogEnMemoria(ConcurrentQueue<string> logs) : ILoggerProvider, ILogger
+    private sealed class InMemoryLogger(ConcurrentQueue<string> logs) : ILoggerProvider, ILogger
     {
         public ILogger CreateLogger(string categoryName) => this;
 

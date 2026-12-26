@@ -13,7 +13,7 @@ public class HealthEndpointTests : IClassFixture<FrescuraHogarApiFactory>
     }
 
     [Fact]
-    public async Task Health_CuandoLaApiEstaActiva_DevuelveOk()
+    public async Task Health_WhenApiIsRunning_ReturnsOk()
     {
         // Arrange
         var client = _factory.CreateClient();

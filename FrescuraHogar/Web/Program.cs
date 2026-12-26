@@ -18,7 +18,7 @@ builder.Services.AddSwaggerDocs();
 
 var app = builder.Build();
 
-await app.CrearAdminInicial();
+await app.CreateInitialAdmin();
 
 // 2. Pipeline HTTP. El orden importa: cada middleware envuelve a los siguientes.
 app.UseMiddleware<RequestLoggingMiddleware>();

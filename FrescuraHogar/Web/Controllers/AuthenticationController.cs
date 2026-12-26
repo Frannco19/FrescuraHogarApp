@@ -21,12 +21,12 @@ public class AuthenticationController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
     {
-        var respuesta = await _authenticationService.Login(request);
+        var response = await _authenticationService.Login(request);
 
         // El mensaje no aclara qué dato falló, para no dar pistas.
-        if (respuesta is null)
+        if (response is null)
             return Problem(statusCode: 401, title: "No autorizado", detail: "Email o contraseña incorrectos.");
 
-        return respuesta;
+        return response;
     }
 }

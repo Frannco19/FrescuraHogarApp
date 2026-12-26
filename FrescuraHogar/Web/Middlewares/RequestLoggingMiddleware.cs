@@ -16,7 +16,7 @@ public class RequestLoggingMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var inicio = Stopwatch.GetTimestamp();
+        var startedAt = Stopwatch.GetTimestamp();
 
         try
         {
@@ -26,11 +26,11 @@ public class RequestLoggingMiddleware
         {
             // Se registra la ruta sin los parámetros, que pueden traer datos sensibles.
             _logger.LogInformation(
-                "{Metodo} {Ruta} respondió {Codigo} en {Duracion:0} ms (usuario: {Usuario})",
+                "{Method} {Path} respondió {StatusCode} en {Duration:0} ms (usuario: {User})",
                 context.Request.Method,
                 context.Request.Path,
                 context.Response.StatusCode,
-                Stopwatch.GetElapsedTime(inicio).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
                 context.User.Identity?.Name ?? "anónimo");
         }
     }

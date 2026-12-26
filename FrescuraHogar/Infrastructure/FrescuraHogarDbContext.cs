@@ -9,13 +9,13 @@ public class FrescuraHogarDbContext : DbContext
     {
     }
 
-    public DbSet<Categoria> Categorias => Set<Categoria>();
-    public DbSet<Producto> Productos => Set<Producto>();
-    public DbSet<Proveedor> Proveedores => Set<Proveedor>();
-    public DbSet<ProductoProveedor> ProductoProveedor => Set<ProductoProveedor>();
-    public DbSet<HistorialPrecio> HistorialPrecios => Set<HistorialPrecio>();
-    public DbSet<MovimientoStock> MovimientosStock => Set<MovimientoStock>();
-    public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<ProductSupplier> ProductSuppliers => Set<ProductSupplier>();
+    public DbSet<PriceHistory> PriceHistory => Set<PriceHistory>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<User> Users => Set<User>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -25,23 +25,23 @@ public class FrescuraHogarDbContext : DbContext
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        ActualizarFechaModificacion();
+        SetUpdatedAt();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        ActualizarFechaModificacion();
+        SetUpdatedAt();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    private void ActualizarFechaModificacion()
+    private void SetUpdatedAt()
     {
-        foreach (var entrada in ChangeTracker.Entries<AuditableEntity>())
+        foreach (var entry in ChangeTracker.Entries<AuditableEntity>())
         {
-            if (entrada.State == EntityState.Modified)
-                entrada.Property(entidad => entidad.FechaModificacion).CurrentValue = DateTime.UtcNow;
+            if (entry.State == EntityState.Modified)
+                entry.Property(entity => entity.UpdatedAt).CurrentValue = DateTime.UtcNow;
         }
     }
 }

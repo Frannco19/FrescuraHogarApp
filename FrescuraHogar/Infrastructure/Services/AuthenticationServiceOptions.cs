@@ -4,7 +4,7 @@ namespace Infrastructure.Services;
 
 public class AuthenticationServiceOptions
 {
-    public const string Seccion = "AuthenticationService";
+    public const string SectionName = "AuthenticationService";
 
     public string Issuer { get; set; } = "";
     public string Audience { get; set; } = "";
@@ -13,5 +13,5 @@ public class AuthenticationServiceOptions
     public string SecretForKey { get; set; } = "";
 
     // HMAC-SHA256 necesita una clave de 32 bytes o más.
-    public bool TieneClaveValida => Encoding.UTF8.GetByteCount(SecretForKey) >= 32;
+    public bool HasValidKey => Encoding.UTF8.GetByteCount(SecretForKey) >= 32;
 }

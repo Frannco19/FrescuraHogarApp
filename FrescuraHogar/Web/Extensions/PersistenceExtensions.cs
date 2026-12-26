@@ -14,13 +14,13 @@ public static class PersistenceExtensions
             options.UseNpgsql(configuration.GetConnectionString("FrescuraHogar")));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
-        services.AddScoped<ICategoriaRepository, CategoriaRepository>();
-        services.AddScoped<IProductoRepository, ProductoRepository>();
-        services.AddScoped<IProveedorRepository, ProveedorRepository>();
-        services.AddScoped<IProductoProveedorRepository, ProductoProveedorRepository>();
-        services.AddScoped<IHistorialPrecioRepository, HistorialPrecioRepository>();
-        services.AddScoped<IMovimientoStockRepository, MovimientoStockRepository>();
-        services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ISupplierRepository, SupplierRepository>();
+        services.AddScoped<IProductSupplierRepository, ProductSupplierRepository>();
+        services.AddScoped<IPriceHistoryRepository, PriceHistoryRepository>();
+        services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
 
         services.AddHealthChecks()
             .AddDbContextCheck<FrescuraHogarDbContext>("postgresql", tags: ["db"]);

@@ -16,28 +16,28 @@ public class PostgreSqlFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var servidor = Environment.GetEnvironmentVariable("FRESCURA_TEST_DB");
+        var server = Environment.GetEnvironmentVariable("FRESCURA_TEST_DB");
 
-        if (string.IsNullOrWhiteSpace(servidor))
+        if (string.IsNullOrWhiteSpace(server))
         {
             _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
             await _container.StartAsync();
-            servidor = _container.GetConnectionString();
+            server = _container.GetConnectionString();
         }
 
         // Siempre una base nueva con nombre único: nunca se toca una base existente.
-        _connectionString = new NpgsqlConnectionStringBuilder(servidor)
+        _connectionString = new NpgsqlConnectionStringBuilder(server)
         {
             Database = $"frescura_test_{Guid.NewGuid():N}"
         }.ConnectionString;
 
-        await using var dbContext = CrearDbContext();
+        await using var dbContext = CreateDbContext();
         await dbContext.Database.MigrateAsync();
     }
 
     public async Task DisposeAsync()
     {
-        await using (var dbContext = CrearDbContext())
+        await using (var dbContext = CreateDbContext())
         {
             await dbContext.Database.EnsureDeletedAsync();
         }
@@ -46,7 +46,7 @@ public class PostgreSqlFixture : IAsyncLifetime
             await _container.DisposeAsync();
     }
 
-    public FrescuraHogarDbContext CrearDbContext()
+    public FrescuraHogarDbContext CreateDbContext()
     {
         return new FrescuraHogarDbContext(
             new DbContextOptionsBuilder<FrescuraHogarDbContext>().UseNpgsql(_connectionString).Options);

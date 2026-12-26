@@ -15,12 +15,12 @@ public static class AuthenticationExtensions
         this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<AuthenticationServiceOptions>()
-            .Bind(configuration.GetSection(AuthenticationServiceOptions.Seccion))
-            .Validate(options => options.TieneClaveValida,
+            .Bind(configuration.GetSection(AuthenticationServiceOptions.SectionName))
+            .Validate(options => options.HasValidKey,
                 "Falta la clave JWT, o tiene menos de 32 caracteres. Guardala con: " +
                 "dotnet user-secrets set \"AuthenticationService:SecretForKey\" \"TU_CLAVE\" --project Web")
             .ValidateOnStart();
-        services.Configure<AdminInicialOptions>(configuration.GetSection(AdminInicialOptions.Seccion));
+        services.Configure<InitialAdminOptions>(configuration.GetSection(InitialAdminOptions.SectionName));
 
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
         services.AddScoped<ICustomAuthenticationService, AuthenticationService>();
@@ -54,14 +54,14 @@ public static class AuthenticationExtensions
         return services;
     }
 
-    public static async Task CrearAdminInicial(this WebApplication app)
+    public static async Task CreateInitialAdmin(this WebApplication app)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<AdminSeeder>().CrearSiHaceFalta();
+        await scope.ServiceProvider.GetRequiredService<AdminSeeder>().CreateIfNeeded();
     }
 
     /// <summary>Id del usuario logueado, tomado del token.</summary>
-    public static int GetUsuarioId(this ClaimsPrincipal user)
+    public static int GetUserId(this ClaimsPrincipal user)
     {
         return int.Parse(user.FindFirstValue("sub")!);
     }

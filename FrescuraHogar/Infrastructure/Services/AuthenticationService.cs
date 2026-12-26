@@ -13,58 +13,58 @@ namespace Infrastructure.Services;
 
 public class AuthenticationService : ICustomAuthenticationService
 {
-    private static readonly TimeSpan DuracionToken = TimeSpan.FromHours(1);
+    private static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(1);
 
-    private readonly IUsuarioRepository _usuarioRepository;
+    private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly AuthenticationServiceOptions _options;
 
     public AuthenticationService(
-        IUsuarioRepository usuarioRepository,
+        IUserRepository userRepository,
         IPasswordHasher passwordHasher,
         IOptions<AuthenticationServiceOptions> options)
     {
-        _usuarioRepository = usuarioRepository;
+        _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _options = options.Value;
     }
 
     public async Task<AuthResponse?> Login(LoginRequest request)
     {
-        var usuario = await _usuarioRepository.GetByEmail(request.Email);
+        var user = await _userRepository.GetByEmail(request.Email);
 
         // Si el email no existe se compara igual contra un hash falso. Así la respuesta
         // tarda lo mismo y nadie puede averiguar qué emails están registrados.
-        var hash = usuario?.PasswordHash ?? BCryptPasswordHasher.HashFalso;
-        var passwordCorrecta = _passwordHasher.Verificar(request.Password, hash);
+        var hash = user?.PasswordHash ?? BCryptPasswordHasher.FakeHash;
+        var passwordMatches = _passwordHasher.Verify(request.Password, hash);
 
-        if (usuario is null || !passwordCorrecta || !usuario.Activo)
+        if (user is null || !passwordMatches || !user.IsActive)
             return null;
 
-        var expira = DateTime.UtcNow.Add(DuracionToken);
+        var expiresAt = DateTime.UtcNow.Add(TokenLifetime);
         return new AuthResponse
         {
-            Token = CrearToken(usuario, expira),
-            Expira = expira,
-            Usuario = UsuarioResponse.Desde(usuario)
+            Token = CreateToken(user, expiresAt),
+            ExpiresAt = expiresAt,
+            User = UserResponse.From(user)
         };
     }
 
-    private string CrearToken(Usuario usuario, DateTime expira)
+    private string CreateToken(User user, DateTime expiresAt)
     {
-        var clave = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SecretForKey));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SecretForKey));
 
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = _options.Issuer,
             Audience = _options.Audience,
-            Expires = expira,
-            SigningCredentials = new SigningCredentials(clave, SecurityAlgorithms.HmacSha256),
+            Expires = expiresAt,
+            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
             Subject = new ClaimsIdentity(
             [
-                new Claim("sub", usuario.Id.ToString()),
-                new Claim("name", usuario.NombreUsuario),
-                new Claim("role", usuario.Rol.ToString())
+                new Claim("sub", user.Id.ToString()),
+                new Claim("name", user.Username),
+                new Claim("role", user.Role.ToString())
             ])
         });
     }

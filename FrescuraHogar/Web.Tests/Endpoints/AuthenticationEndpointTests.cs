@@ -22,23 +22,23 @@ public class AuthenticationEndpointTests : IClassFixture<FrescuraHogarApiFactory
     }
 
     [Fact]
-    public async Task Login_DelAdminInicial_PermiteVerLosUsuariosSinExponerElHash()
+    public async Task Login_AsInitialAdmin_ListsUsersWithoutExposingHash()
     {
-        var admin = await _factory.CrearClienteAdmin();
+        var admin = await _factory.CreateAdminClient();
 
-        var response = await admin.GetAsync("/api/usuario");
-        var cuerpo = await response.Content.ReadAsStringAsync();
+        var response = await admin.GetAsync("/api/user");
+        var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains($"\"email\":\"{FrescuraHogarApiFactory.AdminEmail}\"", cuerpo);
-        Assert.Contains("\"rol\":\"Admin\"", cuerpo);
-        Assert.DoesNotContain("hash", cuerpo, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"\"email\":\"{FrescuraHogarApiFactory.AdminEmail}\"", body);
+        Assert.Contains("\"role\":\"Admin\"", body);
+        Assert.DoesNotContain("hash", body, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
     [InlineData(FrescuraHogarApiFactory.AdminEmail, "incorrecta")]
     [InlineData("noexiste@test.com", FrescuraHogarApiFactory.Password)]
-    public async Task Login_ConCredencialesInvalidas_Devuelve401ConElMismoMensaje(string email, string password)
+    public async Task Login_WithInvalidCredentials_Returns401WithSameMessage(string email, string password)
     {
         var response = await _factory.CreateClient()
             .PostAsJsonAsync("/api/authentication/login", new { email, password });
@@ -48,89 +48,89 @@ public class AuthenticationEndpointTests : IClassFixture<FrescuraHogarApiFactory
     }
 
     [Fact]
-    public async Task Empleado_EnUnaAccionDeAdmin_Recibe403()
+    public async Task Employee_OnAdminAction_Gets403()
     {
-        await CrearEmpleado("empleado403@test.com");
-        var empleado = await _factory.CrearCliente("empleado403@test.com");
+        await CreateEmployee("empleado403@test.com");
+        var employee = await _factory.CreateClientFor("empleado403@test.com");
 
-        var response = await empleado.PostAsJsonAsync("/api/usuario", Empleado("otro@test.com"));
+        var response = await employee.PostAsJsonAsync("/api/user", Employee("otro@test.com"));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]
-    public async Task SinToken_Recibe401()
+    public async Task WithoutToken_Gets401()
     {
-        var response = await _factory.CreateClient().GetAsync("/api/usuario");
+        var response = await _factory.CreateClient().GetAsync("/api/user");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Theory]
     [InlineData("otra-clave-que-no-es-la-de-la-api-1234567890", 60)] // Firmado por un tercero.
-    [InlineData(FrescuraHogarApiFactory.ClaveJwt, -5)]              // Vencido.
-    public async Task TokenFalsificadoOVencido_Recibe401(string clave, int minutos)
+    [InlineData(FrescuraHogarApiFactory.JwtKey, -5)]              // Vencido.
+    public async Task ForgedOrExpiredToken_Gets401(string key, int minutes)
     {
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = "frescura-hogar-api",
             Audience = "frescura-hogar-web",
             NotBefore = DateTime.UtcNow.AddHours(-1),
-            Expires = DateTime.UtcNow.AddMinutes(minutos),
+            Expires = DateTime.UtcNow.AddMinutes(minutes),
             Subject = new ClaimsIdentity([new Claim("sub", "1"), new Claim("role", "Admin")]),
             SigningCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(clave)), SecurityAlgorithms.HmacSha256)
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256)
         });
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        var response = await client.GetAsync("/api/usuario");
+        var response = await client.GetAsync("/api/user");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
-    public async Task UsuarioDesactivado_NoPuedeVolverAEntrar()
+    public async Task DeactivatedUser_CannotLogInAgain()
     {
-        var id = await CrearEmpleado("baja@test.com");
-        var admin = await _factory.CrearClienteAdmin();
+        var id = await CreateEmployee("baja@test.com");
+        var admin = await _factory.CreateAdminClient();
 
-        var baja = await admin.DeleteAsync($"/api/usuario/{id}");
+        var deactivation = await admin.DeleteAsync($"/api/user/{id}");
         var login = await _factory.CreateClient().PostAsJsonAsync("/api/authentication/login",
             new { email = "baja@test.com", password = FrescuraHogarApiFactory.Password });
 
-        Assert.Equal(HttpStatusCode.NoContent, baja.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, deactivation.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
     }
 
     [Fact]
-    public async Task CrearUsuario_ConDatosInvalidos_Devuelve400ConCadaError()
+    public async Task CreateUser_WithInvalidData_Returns400WithEveryError()
     {
-        var admin = await _factory.CrearClienteAdmin();
+        var admin = await _factory.CreateAdminClient();
 
-        var response = await admin.PostAsJsonAsync("/api/usuario",
-            new { nombreUsuario = "", email = "no-es-email", password = "corta" });
-        using var problema = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var response = await admin.PostAsJsonAsync("/api/user",
+            new { username = "", email = "no-es-email", password = "corta" });
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var errores = problema.RootElement.GetProperty("errors").EnumerateObject().Select(e => e.Name).Order();
-        Assert.Equal(["Email", "NombreUsuario", "Password", "Rol"], errores);
+        var errors = problem.RootElement.GetProperty("errors").EnumerateObject().Select(e => e.Name).Order();
+        Assert.Equal(["Email", "Password", "Role", "Username"], errors);
     }
 
     [Fact]
-    public async Task CrearUsuario_ConEmailRepetido_Devuelve409()
+    public async Task CreateUser_WithDuplicateEmail_Returns409()
     {
-        await CrearEmpleado("repetido@test.com");
-        var admin = await _factory.CrearClienteAdmin();
+        await CreateEmployee("repetido@test.com");
+        var admin = await _factory.CreateAdminClient();
 
-        var response = await admin.PostAsJsonAsync("/api/usuario", Empleado("repetido@test.com"));
+        var response = await admin.PostAsJsonAsync("/api/user", Employee("repetido@test.com"));
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
     [Fact]
-    public async Task SinClaveJwt_LaApiNoArrancaYExplicaComoConfigurarla()
+    public async Task MissingJwtKey_ApiDoesNotStartAndExplainsHowToFixIt()
     {
         await using var factory = _factory.WithWebHostBuilder(
             builder => builder.UseSetting("AuthenticationService:SecretForKey", "corta"));
@@ -140,16 +140,16 @@ public class AuthenticationEndpointTests : IClassFixture<FrescuraHogarApiFactory
         Assert.Contains("dotnet user-secrets set", error.Message);
     }
 
-    private async Task<int> CrearEmpleado(string email)
+    private async Task<int> CreateEmployee(string email)
     {
-        var admin = await _factory.CrearClienteAdmin();
-        var response = await admin.PostAsJsonAsync("/api/usuario", Empleado(email));
+        var admin = await _factory.CreateAdminClient();
+        var response = await admin.PostAsJsonAsync("/api/user", Employee(email));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-        using var usuario = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        return usuario.RootElement.GetProperty("id").GetInt32();
+        using var user = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return user.RootElement.GetProperty("id").GetInt32();
     }
 
-    private static object Empleado(string email) =>
-        new { nombreUsuario = "Ana", email, password = FrescuraHogarApiFactory.Password, rol = "Empleado" };
+    private static object Employee(string email) =>
+        new { username = "Ana", email, password = FrescuraHogarApiFactory.Password, role = "Employee" };
 }

@@ -32,46 +32,46 @@ public class ExceptionHandlingMiddleware
         // Si la respuesta ya empezó a enviarse, no se puede reemplazar por otra.
         catch (Exception exception) when (!context.Response.HasStarted)
         {
-            await ResponderError(context, exception);
+            await WriteError(context, exception);
         }
     }
 
-    private async Task ResponderError(HttpContext context, Exception exception)
+    private async Task WriteError(HttpContext context, Exception exception)
     {
-        var (codigo, titulo, detalle) = Traducir(exception);
+        var (statusCode, title, detail) = Translate(exception);
         var traceId = Activity.Current?.Id ?? context.TraceIdentifier;
 
-        if (codigo >= StatusCodes.Status500InternalServerError)
-            _logger.LogError(exception, "Error {Codigo} (traceId: {TraceId})", codigo, traceId);
+        if (statusCode >= StatusCodes.Status500InternalServerError)
+            _logger.LogError(exception, "Error {StatusCode} (traceId: {TraceId})", statusCode, traceId);
         else
-            _logger.LogWarning("Pedido rechazado con {Codigo}: {Mensaje}", codigo, exception.Message);
+            _logger.LogWarning("Pedido rechazado con {StatusCode}: {Message}", statusCode, exception.Message);
 
-        var problema = new ProblemDetails
+        var problem = new ProblemDetails
         {
-            Status = codigo,
-            Title = titulo,
-            Detail = detalle,
+            Status = statusCode,
+            Title = title,
+            Detail = detail,
             Instance = context.Request.Path
         };
-        problema.Extensions["traceId"] = traceId;
+        problem.Extensions["traceId"] = traceId;
 
         context.Response.Clear();
-        context.Response.StatusCode = codigo;
-        await context.Response.WriteAsJsonAsync(problema, options: null, contentType: "application/problem+json");
+        context.Response.StatusCode = statusCode;
+        await context.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json");
     }
 
-    private static (int Codigo, string Titulo, string Detalle) Traducir(Exception exception) => exception switch
+    private static (int StatusCode, string Title, string Detail) Translate(Exception exception) => exception switch
     {
-        ValidacionException =>
+        DomainValidationException =>
             (StatusCodes.Status400BadRequest, "Datos inválidos", exception.Message),
 
-        EntidadNoEncontradaException =>
+        EntityNotFoundException =>
             (StatusCodes.Status404NotFound, "No encontrado", exception.Message),
 
-        StockInsuficienteException =>
+        InsufficientStockException =>
             (StatusCodes.Status409Conflict, "Stock insuficiente", exception.Message),
 
-        EntidadDuplicadaException =>
+        DuplicateEntityException =>
             (StatusCodes.Status409Conflict, "Dato duplicado", exception.Message),
 
         // Dos pedidos simultáneos con el mismo dato: lo frena el índice único de la base.
@@ -82,7 +82,7 @@ public class ExceptionHandlingMiddleware
             (StatusCodes.Status409Conflict, "Conflicto de edición",
                 "Otro usuario modificó este registro. Volvé a cargarlo e intentá de nuevo."),
 
-        ServicioExternoException =>
+        ExternalServiceException =>
             (StatusCodes.Status503ServiceUnavailable, "Servicio externo no disponible", exception.Message),
 
         _ =>

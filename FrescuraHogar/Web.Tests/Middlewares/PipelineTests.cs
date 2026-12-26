@@ -17,69 +17,69 @@ public class PipelineTests : IClassFixture<FrescuraHogarApiFactory>
     }
 
     [Theory]
-    [InlineData("validacion", 400, "El nombre es obligatorio.")]
-    [InlineData("no-encontrado", 404, "No se encontró Producto con identificador 99.")]
+    [InlineData("validation", 400, "El nombre es obligatorio.")]
+    [InlineData("not-found", 404, "No se encontró Producto con identificador 99.")]
     [InlineData("stock", 409, "Stock insuficiente de Lavandina 1L: hay 10 y se pidieron 11.")]
-    [InlineData("concurrencia", 409, "Otro usuario modificó este registro. Volvé a cargarlo e intentá de nuevo.")]
-    [InlineData("duplicado", 409, "Ya existe.")]
-    [InlineData("indice-unico", 409, "Ya existe un registro con esos datos.")]
-    [InlineData("externo", 503, "El servicio DolarApi no está disponible.")]
-    public async Task ErrorEsperado_DevuelveProblemDetails(string tipo, int codigo, string detalle)
+    [InlineData("concurrency", 409, "Otro usuario modificó este registro. Volvé a cargarlo e intentá de nuevo.")]
+    [InlineData("duplicate", 409, "Ya existe.")]
+    [InlineData("unique-index", 409, "Ya existe un registro con esos datos.")]
+    [InlineData("external", 503, "El servicio DolarApi no está disponible.")]
+    public async Task ExpectedError_ReturnsProblemDetails(string type, int statusCode, string detail)
     {
-        var response = await _factory.CreateClient().GetAsync($"/test/errores/{tipo}");
-        using var problema = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var response = await _factory.CreateClient().GetAsync($"/test/errors/{type}");
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
-        Assert.Equal(codigo, (int)response.StatusCode);
+        Assert.Equal(statusCode, (int)response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(codigo, problema.RootElement.GetProperty("status").GetInt32());
-        Assert.Equal(detalle, problema.RootElement.GetProperty("detail").GetString());
+        Assert.Equal(statusCode, problem.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal(detail, problem.RootElement.GetProperty("detail").GetString());
     }
 
     [Fact]
-    public async Task ErrorInesperado_OcultaElDetalleYLoDejaEnElLog()
+    public async Task UnexpectedError_HidesDetailAndLogsIt()
     {
-        var response = await _factory.CreateClient().GetAsync("/test/errores/inesperado");
-        var cuerpo = await response.Content.ReadAsStringAsync();
-        using var problema = JsonDocument.Parse(cuerpo);
+        var response = await _factory.CreateClient().GetAsync("/test/errors/unexpected");
+        var body = await response.Content.ReadAsStringAsync();
+        using var problem = JsonDocument.Parse(body);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.DoesNotContain("clave-secreta-interna", cuerpo);
-        Assert.DoesNotContain("ErroresController", cuerpo);
+        Assert.DoesNotContain("clave-secreta-interna", body);
+        Assert.DoesNotContain("ErrorsController", body);
 
         // El traceId de la respuesta permite encontrar el error completo en el log.
-        var traceId = problema.RootElement.GetProperty("traceId").GetString()!;
+        var traceId = problem.RootElement.GetProperty("traceId").GetString()!;
         Assert.Contains(_factory.Logs, log => log.Contains(traceId) && log.Contains("clave-secreta-interna"));
     }
 
     [Fact]
-    public async Task RequestLogging_RegistraElCodigoFinalSinLosParametros()
+    public async Task RequestLogging_LogsFinalStatusWithoutQueryString()
     {
-        await _factory.CreateClient().GetAsync("/test/errores/logging?token=no-registrar");
+        await _factory.CreateClient().GetAsync("/test/errors/logging?token=no-registrar");
 
         // El servidor escribe el log justo después de responder: se espera hasta un segundo.
-        const string esperado = "GET /test/errores/logging respondió 500 en";
-        for (var i = 0; i < 20 && !_factory.Logs.Any(log => log.Contains(esperado)); i++)
+        const string expected = "GET /test/errors/logging respondió 500 en";
+        for (var i = 0; i < 20 && !_factory.Logs.Any(log => log.Contains(expected)); i++)
             await Task.Delay(50);
 
-        var linea = Assert.Single(_factory.Logs, log => log.Contains(esperado));
-        Assert.Contains("usuario: anónimo", linea);
-        Assert.DoesNotContain("no-registrar", linea);
+        var line = Assert.Single(_factory.Logs, log => log.Contains(expected));
+        Assert.Contains("usuario: anónimo", line);
+        Assert.DoesNotContain("no-registrar", line);
     }
 
     [Theory]
     [InlineData("/health")]
-    [InlineData("/test/errores/stock")]
-    public async Task Cors_PermiteAlFrontendLeerRespuestasYErrores(string ruta)
+    [InlineData("/test/errors/stock")]
+    public async Task Cors_AllowsFrontendToReadResponsesAndErrors(string path)
     {
-        var response = await PedirDesde(Frontend, ruta);
+        var response = await SendFrom(Frontend, path);
 
         Assert.Equal(Frontend, Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
     }
 
     [Fact]
-    public async Task Cors_NoPermiteOtrosSitios()
+    public async Task Cors_RejectsOtherSites()
     {
-        var response = await PedirDesde("https://otro-sitio.com", "/health");
+        var response = await SendFrom("https://otro-sitio.com", "/health");
 
         Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
     }
@@ -87,24 +87,24 @@ public class PipelineTests : IClassFixture<FrescuraHogarApiFactory>
     [Theory]
     [InlineData("Development", HttpStatusCode.OK)]
     [InlineData("Production", HttpStatusCode.NotFound)]
-    public async Task Swagger_SoloExisteEnDesarrollo(string entorno, HttpStatusCode esperado)
+    public async Task Swagger_OnlyExistsInDevelopment(string environment, HttpStatusCode expected)
     {
-        await using var factory = _factory.WithWebHostBuilder(builder => builder.UseEnvironment(entorno));
+        await using var factory = _factory.WithWebHostBuilder(builder => builder.UseEnvironment(environment));
 
         // Se envía un token porque, sin él, una ruta inexistente responde 401 en vez de 404.
-        var admin = await _factory.CrearClienteAdmin();
+        var admin = await _factory.CreateAdminClient();
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = admin.DefaultRequestHeaders.Authorization;
 
         var response = await client.GetAsync("/swagger/v1/swagger.json");
 
-        Assert.Equal(esperado, response.StatusCode);
+        Assert.Equal(expected, response.StatusCode);
     }
 
-    private async Task<HttpResponseMessage> PedirDesde(string origen, string ruta)
+    private async Task<HttpResponseMessage> SendFrom(string origin, string path)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, ruta);
-        request.Headers.Add("Origin", origen);
+        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Origin", origin);
         return await _factory.CreateClient().SendAsync(request);
     }
 }

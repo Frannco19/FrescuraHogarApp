@@ -8,11 +8,11 @@ using Microsoft.Extensions.Options;
 
 namespace Infrastructure.Services;
 
-public class AdminInicialOptions
+public class InitialAdminOptions
 {
-    public const string Seccion = "AdminInicial";
+    public const string SectionName = "InitialAdmin";
 
-    public string NombreUsuario { get; set; } = "Admin";
+    public string Username { get; set; } = "Admin";
     public string Email { get; set; } = "";
     public string Password { get; set; } = "";
 }
@@ -20,42 +20,42 @@ public class AdminInicialOptions
 /// <summary>Crea el primer Admin al arrancar, porque no hay registro público de usuarios.</summary>
 public class AdminSeeder
 {
-    private readonly IUsuarioRepository _usuarioRepository;
-    private readonly IUsuarioService _usuarioService;
-    private readonly AdminInicialOptions _options;
+    private readonly IUserRepository _userRepository;
+    private readonly IUserService _userService;
+    private readonly InitialAdminOptions _options;
     private readonly ILogger<AdminSeeder> _logger;
 
     public AdminSeeder(
-        IUsuarioRepository usuarioRepository,
-        IUsuarioService usuarioService,
-        IOptions<AdminInicialOptions> options,
+        IUserRepository userRepository,
+        IUserService userService,
+        IOptions<InitialAdminOptions> options,
         ILogger<AdminSeeder> logger)
     {
-        _usuarioRepository = usuarioRepository;
-        _usuarioService = usuarioService;
+        _userRepository = userRepository;
+        _userService = userService;
         _options = options.Value;
         _logger = logger;
     }
 
-    public async Task CrearSiHaceFalta()
+    public async Task CreateIfNeeded()
     {
         if (string.IsNullOrWhiteSpace(_options.Email) || string.IsNullOrWhiteSpace(_options.Password))
             return;
 
         try
         {
-            if (await _usuarioRepository.ExisteAdminActivo())
+            if (await _userRepository.ActiveAdminExists())
                 return;
 
             if (_options.Password.Length < 8)
-                throw new ValidacionException("AdminInicial:Password debe tener al menos 8 caracteres.");
+                throw new DomainValidationException("InitialAdmin:Password debe tener al menos 8 caracteres.");
 
-            await _usuarioService.Crear(new CrearUsuarioRequest
+            await _userService.Create(new CreateUserRequest
             {
-                NombreUsuario = _options.NombreUsuario,
+                Username = _options.Username,
                 Email = _options.Email,
                 Password = _options.Password,
-                Rol = Rol.Admin
+                Role = Role.Admin
             });
 
             _logger.LogInformation("Se creó el primer Admin: {Email}", _options.Email);

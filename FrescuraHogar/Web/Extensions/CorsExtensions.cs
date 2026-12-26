@@ -6,10 +6,10 @@ public static class CorsExtensions
     public static IServiceCollection AddFrontendCors(this IServiceCollection services, IConfiguration configuration)
     {
         // Si no hay orígenes configurados, no se permite ninguno.
-        var origenes = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        var origins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 
         return services.AddCors(options => options.AddDefaultPolicy(policy => policy
-            .WithOrigins(origenes)
+            .WithOrigins(origins)
             .AllowAnyHeader()
             .AllowAnyMethod()));
     }
