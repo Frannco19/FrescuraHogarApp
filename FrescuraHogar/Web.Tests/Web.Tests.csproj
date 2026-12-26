@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Web\Web.csproj" />
+    <ProjectReference Include="..\Application.Tests\Application.Tests.csproj" />
   </ItemGroup>
 
 </Project>

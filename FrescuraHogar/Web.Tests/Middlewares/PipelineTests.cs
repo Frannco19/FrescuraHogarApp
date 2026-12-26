@@ -21,6 +21,8 @@ public class PipelineTests : IClassFixture<FrescuraHogarApiFactory>
     [InlineData("no-encontrado", 404, "No se encontró Producto con identificador 99.")]
     [InlineData("stock", 409, "Stock insuficiente de Lavandina 1L: hay 10 y se pidieron 11.")]
     [InlineData("concurrencia", 409, "Otro usuario modificó este registro. Volvé a cargarlo e intentá de nuevo.")]
+    [InlineData("duplicado", 409, "Ya existe.")]
+    [InlineData("indice-unico", 409, "Ya existe un registro con esos datos.")]
     [InlineData("externo", 503, "El servicio DolarApi no está disponible.")]
     public async Task ErrorEsperado_DevuelveProblemDetails(string tipo, int codigo, string detalle)
     {
@@ -89,7 +91,12 @@ public class PipelineTests : IClassFixture<FrescuraHogarApiFactory>
     {
         await using var factory = _factory.WithWebHostBuilder(builder => builder.UseEnvironment(entorno));
 
-        var response = await factory.CreateClient().GetAsync("/swagger/v1/swagger.json");
+        // Se envía un token porque, sin él, una ruta inexistente responde 401 en vez de 404.
+        var admin = await _factory.CrearClienteAdmin();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = admin.DefaultRequestHeaders.Authorization;
+
+        var response = await client.GetAsync("/swagger/v1/swagger.json");
 
         Assert.Equal(esperado, response.StatusCode);
     }

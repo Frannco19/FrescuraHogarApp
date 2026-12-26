@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Domain.Exceptions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Web.Middlewares;
 
@@ -69,6 +70,13 @@ public class ExceptionHandlingMiddleware
 
         StockInsuficienteException =>
             (StatusCodes.Status409Conflict, "Stock insuficiente", exception.Message),
+
+        EntidadDuplicadaException =>
+            (StatusCodes.Status409Conflict, "Dato duplicado", exception.Message),
+
+        // Dos pedidos simultáneos con el mismo dato: lo frena el índice único de la base.
+        DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } =>
+            (StatusCodes.Status409Conflict, "Dato duplicado", "Ya existe un registro con esos datos."),
 
         DbUpdateConcurrencyException =>
             (StatusCodes.Status409Conflict, "Conflicto de edición",

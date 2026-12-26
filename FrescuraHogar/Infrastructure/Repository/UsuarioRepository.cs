@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Domain.Enums;
 using Domain.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,5 +15,10 @@ public class UsuarioRepository : BaseRepository<Usuario>, IUsuarioRepository
     {
         var emailNormalizado = email.Trim().ToLowerInvariant();
         return await _dbContext.Usuarios.FirstOrDefaultAsync(u => u.Email == emailNormalizado);
+    }
+
+    public async Task<bool> ExisteAdminActivo()
+    {
+        return await _dbContext.Usuarios.AnyAsync(u => u.Rol == Rol.Admin && u.Activo);
     }
 }

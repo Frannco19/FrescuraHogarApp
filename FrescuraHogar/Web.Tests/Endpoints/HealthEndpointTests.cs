@@ -1,13 +1,13 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
+using Web.Tests.Helpers;
 
 namespace Web.Tests.Endpoints;
 
-public class HealthEndpointTests : IClassFixture<WebApplicationFactory<Program>>
+public class HealthEndpointTests : IClassFixture<FrescuraHogarApiFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly FrescuraHogarApiFactory _factory;
 
-    public HealthEndpointTests(WebApplicationFactory<Program> factory)
+    public HealthEndpointTests(FrescuraHogarApiFactory factory)
     {
         _factory = factory;
     }

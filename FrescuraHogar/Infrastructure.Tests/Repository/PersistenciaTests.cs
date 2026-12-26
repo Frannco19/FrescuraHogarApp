@@ -161,6 +161,25 @@ public class PersistenciaTests : IClassFixture<PostgreSqlFixture>
         Assert.Equal("Trapo 100% algodón B", Assert.Single(items).Nombre);
     }
 
+    [Fact]
+    public async Task Usuarios_BuscaPorEmailYDetectaSiHayAdminActivo()
+    {
+        await using var db = _fixture.CrearDbContext();
+        var repository = new UsuarioRepository(db);
+        await DatosDePrueba.CrearUsuario(db);
+        Assert.False(await repository.ExisteAdminActivo());
+
+        var admin = new Usuario("Jefe", "jefe@test.com", "hash", Rol.Admin);
+        repository.Add(admin);
+        await db.SaveChangesAsync();
+        Assert.True(await repository.ExisteAdminActivo());
+        Assert.Equal(admin.Id, (await repository.GetByEmail(" JEFE@test.com "))?.Id);
+
+        admin.Desactivar();
+        await db.SaveChangesAsync();
+        Assert.False(await repository.ExisteAdminActivo());
+    }
+
     private static async Task AssertViolaIndice(FrescuraHogarDbContext db, string indice)
     {
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
