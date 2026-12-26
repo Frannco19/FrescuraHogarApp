@@ -24,6 +24,7 @@ public class PriceHistoryRepository : IPriceHistoryRepository
         return await _dbContext.PriceHistory
             .AsNoTracking()
             .Include(item => item.User)
+            .Include(item => item.ProductSupplier!.Supplier)
             .Where(item => item.ProductId == productId)
             .OrderByDescending(item => item.CreatedAt)
             .ThenByDescending(item => item.Id)

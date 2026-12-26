@@ -4,4 +4,9 @@ namespace Domain.Interfaces;
 public interface IUnitOfWork
 {
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Para los casos que necesitan guardar más de una vez: si algo falla, se deshace todo.
+    /// </summary>
+    Task ExecuteInTransactionAsync(Func<Task> operation);
 }

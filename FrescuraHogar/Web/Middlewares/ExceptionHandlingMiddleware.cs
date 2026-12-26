@@ -18,6 +18,8 @@ public class ExceptionHandlingMiddleware
         _logger = logger;
     }
 
+    // Visual Studio no se detiene en los errores que este método convierte en respuesta.
+    [DebuggerDisableUserUnhandledExceptions]
     public async Task InvokeAsync(HttpContext context)
     {
         try
@@ -42,7 +44,12 @@ public class ExceptionHandlingMiddleware
         var traceId = Activity.Current?.Id ?? context.TraceIdentifier;
 
         if (statusCode >= StatusCodes.Status500InternalServerError)
+        {
             _logger.LogError(exception, "Error {StatusCode} (traceId: {TraceId})", statusCode, traceId);
+
+            // Un error inesperado sí conviene verlo en el depurador. Sin depurador no hace nada.
+            Debugger.BreakForUserUnhandledException(exception);
+        }
         else
             _logger.LogWarning("Pedido rechazado con {StatusCode}: {Message}", statusCode, exception.Message);
 

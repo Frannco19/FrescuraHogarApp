@@ -19,4 +19,12 @@ public class UnitOfWork : IUnitOfWork
     {
         return _dbContext.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task ExecuteInTransactionAsync(Func<Task> operation)
+    {
+        // Si operation falla, la transacción se descarta sin confirmar y PostgreSQL deshace todo.
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+        await operation();
+        await transaction.CommitAsync();
+    }
 }

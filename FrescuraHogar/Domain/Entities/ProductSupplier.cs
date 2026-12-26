@@ -36,6 +36,12 @@ public class ProductSupplier : AuditableEntity
         Currency = ValidateCurrency(currency);
     }
 
+    /// <summary>Primer registro del historial: el costo con el que se agregó el proveedor.</summary>
+    public PriceHistory RegisterInitialCost(int userId, ChangeSource source, string? reason = null)
+    {
+        return PriceHistory.ForCost(this, 0, Currency, Cost, Currency, userId, source, reason);
+    }
+
     /// <returns>El registro para el historial, o null si no cambió ni el costo ni la moneda.</returns>
     public PriceHistory? UpdateCost(
         decimal newCost, Currency newCurrency, int userId, ChangeSource source, string? reason = null)

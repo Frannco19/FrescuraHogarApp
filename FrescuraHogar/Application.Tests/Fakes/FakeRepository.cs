@@ -28,4 +28,6 @@ public class FakeRepository<T> : IBaseRepository<T> where T : BaseEntity
 public class FakeUnitOfWork : IUnitOfWork
 {
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+    public Task ExecuteInTransactionAsync(Func<Task> operation) => operation();
 }

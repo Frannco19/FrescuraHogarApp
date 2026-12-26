@@ -51,12 +51,17 @@ public class FrescuraHogarApiFactory : WebApplicationFactory<Program>
         {
             services.AddControllers().AddApplicationPart(typeof(ErrorsController).Assembly);
 
+            var users = new FakeUserRepository();
+            var suppliers = new FakeSupplierRepository();
             var categories = new FakeCategoryRepository();
+            var products = new FakeProductRepository(categories);
             services.AddSingleton<IUnitOfWork>(new FakeUnitOfWork());
-            services.AddSingleton<IUserRepository>(new FakeUserRepository());
-            services.AddSingleton<ISupplierRepository>(new FakeSupplierRepository());
+            services.AddSingleton<IUserRepository>(users);
+            services.AddSingleton<ISupplierRepository>(suppliers);
             services.AddSingleton<ICategoryRepository>(categories);
-            services.AddSingleton<IProductRepository>(new FakeProductRepository(categories));
+            services.AddSingleton<IProductRepository>(products);
+            services.AddSingleton<IProductSupplierRepository>(new FakeProductSupplierRepository(products, suppliers));
+            services.AddSingleton<IPriceHistoryRepository>(new FakePriceHistoryRepository(users));
         });
     }
 
