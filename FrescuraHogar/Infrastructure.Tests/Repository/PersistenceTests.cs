@@ -155,10 +155,27 @@ public class PersistenceTests : IClassFixture<PostgreSqlFixture>
         inactive.Deactivate();
         await db.SaveChangesAsync();
 
-        var (items, total) = await new ProductRepository(db).Search(null, "trapo 100%", page: 2, pageSize: 1);
+        var (items, total) = await new ProductRepository(db).Search(
+            null, "trapo 100%", includeInactive: false, page: 2, pageSize: 1);
 
         Assert.Equal(2, total);
         Assert.Equal("Trapo 100% algodón B", Assert.Single(items).Name);
+    }
+
+    [Fact]
+    public async Task Categories_FindByNameIgnoringCaseAndDetectActiveProducts()
+    {
+        await using var db = _fixture.CreateDbContext();
+        var repository = new CategoryRepository(db);
+        var product = await TestData.CreateProduct(db);
+        var category = (await repository.Get(product.CategoryId))!;
+
+        Assert.Equal(category.Id, (await repository.GetByName($" {category.Name.ToUpper()} "))?.Id);
+        Assert.True(await repository.HasActiveProducts(category.Id));
+
+        product.Deactivate();
+        await db.SaveChangesAsync();
+        Assert.False(await repository.HasActiveProducts(category.Id));
     }
 
     [Fact]

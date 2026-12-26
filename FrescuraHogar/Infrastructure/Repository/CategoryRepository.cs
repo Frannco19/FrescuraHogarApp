@@ -12,6 +12,12 @@ public class CategoryRepository : BaseRepository<Category>, ICategoryRepository
 
     public async Task<Category?> GetByName(string name)
     {
-        return await _dbContext.Categories.FirstOrDefaultAsync(c => c.Name == name.Trim());
+        var normalizedName = name.Trim().ToLower();
+        return await _dbContext.Categories.FirstOrDefaultAsync(c => c.Name.ToLower() == normalizedName);
+    }
+
+    public async Task<bool> HasActiveProducts(int categoryId)
+    {
+        return await _dbContext.Products.AnyAsync(p => p.CategoryId == categoryId && p.IsActive);
     }
 }

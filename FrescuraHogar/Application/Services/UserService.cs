@@ -67,6 +67,6 @@ public class UserService : IUserService
 
     private async Task<User> Search(int id)
     {
-        return await _userRepository.Get(id) ?? throw new EntityNotFoundException("Usuario", id);
+        return await _userRepository.Get(id) ?? throw new EntityNotFoundException("el usuario", id);
     }
 }

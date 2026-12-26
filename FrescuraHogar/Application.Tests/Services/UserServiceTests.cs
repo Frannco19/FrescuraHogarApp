@@ -14,7 +14,7 @@ public class UserServiceTests
 
     public UserServiceTests()
     {
-        _service = new UserService(_repository, _repository, new TestHasher());
+        _service = new UserService(_repository, new FakeUnitOfWork(), new TestHasher());
     }
 
     [Fact]

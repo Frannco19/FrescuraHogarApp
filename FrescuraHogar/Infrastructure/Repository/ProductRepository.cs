@@ -11,12 +11,12 @@ public class ProductRepository : BaseRepository<Product>, IProductRepository
     }
 
     public async Task<(List<Product> Items, int Total)> Search(
-        int? categoryId, string? text, int page, int pageSize)
+        int? categoryId, string? text, bool includeInactive, int page, int pageSize)
     {
         var query = _dbContext.Products
             .AsNoTracking()
             .Include(p => p.Category)
-            .Where(p => p.IsActive);
+            .Where(p => p.IsActive || includeInactive);
 
         if (categoryId.HasValue)
             query = query.Where(p => p.CategoryId == categoryId);
@@ -44,9 +44,19 @@ public class ProductRepository : BaseRepository<Product>, IProductRepository
         return (items, total);
     }
 
+    public async Task<Product?> GetWithCategory(int id)
+    {
+        return await _dbContext.Products.Include(p => p.Category).FirstOrDefaultAsync(p => p.Id == id);
+    }
+
     public async Task<Product?> GetByInternalCode(string internalCode)
     {
         return await _dbContext.Products.FirstOrDefaultAsync(p => p.InternalCode == internalCode.Trim());
+    }
+
+    public async Task<Product?> GetByBarcode(string barcode)
+    {
+        return await _dbContext.Products.FirstOrDefaultAsync(p => p.Barcode == barcode.Trim());
     }
 
     public async Task<List<Product>> GetLowStock()

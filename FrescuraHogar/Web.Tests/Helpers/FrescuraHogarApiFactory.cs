@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Web.Tests.Helpers;
 
 /// <summary>
-/// Levanta la API en memoria, con usuarios en memoria en lugar de PostgreSQL.
+/// Levanta la API en memoria, con repositorios en memoria en lugar de PostgreSQL.
 /// Suma ErrorsController y guarda los logs para revisarlos.
 /// </summary>
 public class FrescuraHogarApiFactory : WebApplicationFactory<Program>
@@ -51,9 +51,12 @@ public class FrescuraHogarApiFactory : WebApplicationFactory<Program>
         {
             services.AddControllers().AddApplicationPart(typeof(ErrorsController).Assembly);
 
-            var users = new FakeUserRepository();
-            services.AddSingleton<IUserRepository>(users);
-            services.AddSingleton<IUnitOfWork>(users);
+            var categories = new FakeCategoryRepository();
+            services.AddSingleton<IUnitOfWork>(new FakeUnitOfWork());
+            services.AddSingleton<IUserRepository>(new FakeUserRepository());
+            services.AddSingleton<ISupplierRepository>(new FakeSupplierRepository());
+            services.AddSingleton<ICategoryRepository>(categories);
+            services.AddSingleton<IProductRepository>(new FakeProductRepository(categories));
         });
     }
 
