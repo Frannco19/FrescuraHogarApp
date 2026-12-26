@@ -30,4 +30,6 @@ public class FakeUnitOfWork : IUnitOfWork
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
 
     public Task ExecuteInTransactionAsync(Func<Task> operation) => operation();
+
+    public Task<T> ExecuteWithRetryAsync<T>(Func<Task<T>> operation) => operation();
 }

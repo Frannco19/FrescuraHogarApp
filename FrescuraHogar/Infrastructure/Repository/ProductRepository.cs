@@ -63,6 +63,7 @@ public class ProductRepository : BaseRepository<Product>, IProductRepository
     {
         return await _dbContext.Products
             .AsNoTracking()
+            .Include(p => p.Category)
             .Where(p => p.IsActive && p.CurrentStock <= p.MinimumStock)
             .OrderBy(p => p.Name)
             .ToListAsync();

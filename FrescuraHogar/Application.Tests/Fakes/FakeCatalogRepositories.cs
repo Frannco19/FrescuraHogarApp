@@ -62,6 +62,13 @@ public class FakeProductRepository : FakeRepository<Product>, IProductRepository
     public Task<Product?> GetByBarcode(string barcode) =>
         Task.FromResult(_items.Find(p => p.Barcode == barcode.Trim()));
 
-    public Task<List<Product>> GetLowStock() =>
-        Task.FromResult(_items.Where(p => p.IsActive && p.HasLowStock).ToList());
+    public async Task<List<Product>> GetLowStock()
+    {
+        var found = _items.Where(p => p.IsActive && p.HasLowStock).ToList();
+
+        foreach (var product in found)
+            await GetWithCategory(product.Id);
+
+        return found;
+    }
 }

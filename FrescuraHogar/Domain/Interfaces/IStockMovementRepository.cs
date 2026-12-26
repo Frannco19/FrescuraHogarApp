@@ -6,5 +6,7 @@ namespace Domain.Interfaces;
 public interface IStockMovementRepository
 {
     void Add(StockMovement item);
-    Task<List<StockMovement>> GetByProduct(int productId);
+
+    /// <summary>Página de movimientos, del más nuevo al más viejo, y total de resultados.</summary>
+    Task<(List<StockMovement> Items, int Total)> GetByProduct(int productId, int page, int pageSize);
 }

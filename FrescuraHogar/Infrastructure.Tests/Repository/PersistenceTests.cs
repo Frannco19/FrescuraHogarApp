@@ -46,13 +46,14 @@ public class PersistenceTests : IClassFixture<PostgreSqlFixture>
 
         await using var otherDb = _fixture.CreateDbContext();
         var saved = await new ProductRepository(otherDb).Get(product.Id);
-        var movements = await new StockMovementRepository(otherDb).GetByProduct(product.Id);
+        var (movements, total) = await new StockMovementRepository(otherDb).GetByProduct(product.Id, page: 1, pageSize: 1);
 
         Assert.Equal(7.5m, saved!.CurrentStock);
         Assert.NotNull(saved.UpdatedAt);
-        Assert.Equal(2, movements.Count);
-        Assert.Equal(7.5m, movements[0].ResultingStock);
-        Assert.Equal(user.Username, movements[0].User!.Username);
+        Assert.Equal(2, total);
+        var last = Assert.Single(movements);
+        Assert.Equal(7.5m, last.ResultingStock);
+        Assert.Equal(user.Username, last.User!.Username);
     }
 
     [Fact]

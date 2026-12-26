@@ -19,14 +19,20 @@ public class StockMovementRepository : IStockMovementRepository
         _dbContext.StockMovements.Add(item);
     }
 
-    public async Task<List<StockMovement>> GetByProduct(int productId)
+    public async Task<(List<StockMovement> Items, int Total)> GetByProduct(int productId, int page, int pageSize)
     {
-        return await _dbContext.StockMovements
-            .AsNoTracking()
+        var query = _dbContext.StockMovements.AsNoTracking().Where(item => item.ProductId == productId);
+
+        var total = await query.CountAsync();
+        var items = await query
             .Include(item => item.User)
-            .Where(item => item.ProductId == productId)
+            .Include(item => item.Supplier)
             .OrderByDescending(item => item.CreatedAt)
             .ThenByDescending(item => item.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync();
+
+        return (items, total);
     }
 }

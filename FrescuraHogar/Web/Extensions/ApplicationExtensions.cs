@@ -14,6 +14,7 @@ public static class ApplicationExtensions
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ISupplierService, SupplierService>();
         services.AddScoped<IPriceService, PriceService>();
+        services.AddScoped<IStockService, StockService>();
 
         // PriceService las recibe todas juntas y usa la que eligió cada producto.
         services.AddSingleton<IPricingStrategy, ManualPriceStrategy>();

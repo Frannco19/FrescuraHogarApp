@@ -1,4 +1,5 @@
 using Domain.Interfaces;
+using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Repository;
 
@@ -8,6 +9,8 @@ namespace Infrastructure.Repository;
 /// </summary>
 public class UnitOfWork : IUnitOfWork
 {
+    private const int MaxAttempts = 10;
+
     private readonly FrescuraHogarDbContext _dbContext;
 
     public UnitOfWork(FrescuraHogarDbContext dbContext)
@@ -26,5 +29,24 @@ public class UnitOfWork : IUnitOfWork
         await using var transaction = await _dbContext.Database.BeginTransactionAsync();
         await operation();
         await transaction.CommitAsync();
+    }
+
+    public async Task<T> ExecuteWithRetryAsync<T>(Func<Task<T>> operation)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await operation();
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < MaxAttempts)
+            {
+                // Olvida los datos viejos, para que el próximo intento los lea de nuevo.
+                _dbContext.ChangeTracker.Clear();
+
+                // Espera al azar, para que dos pedidos no vuelvan a chocar al mismo tiempo.
+                await Task.Delay(Random.Shared.Next(5, 25));
+            }
+        }
     }
 }

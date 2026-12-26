@@ -62,6 +62,7 @@ public class FrescuraHogarApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IProductRepository>(products);
             services.AddSingleton<IProductSupplierRepository>(new FakeProductSupplierRepository(products, suppliers));
             services.AddSingleton<IPriceHistoryRepository>(new FakePriceHistoryRepository(users));
+            services.AddSingleton<IStockMovementRepository>(new FakeStockMovementRepository(users, suppliers));
         });
     }
 
