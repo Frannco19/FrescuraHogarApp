@@ -28,7 +28,8 @@ public class PriceServiceTests
             [new ManualPriceStrategy(), new PercentageMarginStrategy(), new FixedAmountStrategy()];
         _service = new PriceService(
             _products, _suppliers, new FakeProductSupplierRepository(_products, _suppliers),
-            new FakePriceHistoryRepository(users), _exchangeRate, new FakeUnitOfWork(), strategies);
+            new FakePriceHistoryRepository(users), _exchangeRate, new FakeUnitOfWork(),
+            new SalePriceCalculator(strategies));
 
         var user = new User("Franco", "admin@test.com", "hash", Role.Admin);
         var product = new Product("LAV-1", "Lavandina 1L", categoryId: 1, "unidad");

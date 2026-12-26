@@ -14,15 +14,13 @@ namespace Application.Services;
 /// </summary>
 public class PriceService : IPriceService
 {
-    private const decimal MaxSalePrice = 999_999_999;
-
     private readonly IProductRepository _productRepository;
     private readonly ISupplierRepository _supplierRepository;
     private readonly IProductSupplierRepository _productSupplierRepository;
     private readonly IPriceHistoryRepository _priceHistoryRepository;
     private readonly IExchangeRateService _exchangeRateService;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly Dictionary<PricingStrategyType, IPricingStrategy> _strategies;
+    private readonly SalePriceCalculator _calculator;
 
     public PriceService(
         IProductRepository productRepository,
@@ -31,7 +29,7 @@ public class PriceService : IPriceService
         IPriceHistoryRepository priceHistoryRepository,
         IExchangeRateService exchangeRateService,
         IUnitOfWork unitOfWork,
-        IEnumerable<IPricingStrategy> strategies)
+        SalePriceCalculator calculator)
     {
         _productRepository = productRepository;
         _supplierRepository = supplierRepository;
@@ -39,7 +37,7 @@ public class PriceService : IPriceService
         _priceHistoryRepository = priceHistoryRepository;
         _exchangeRateService = exchangeRateService;
         _unitOfWork = unitOfWork;
-        _strategies = strategies.ToDictionary(strategy => strategy.Type);
+        _calculator = calculator;
     }
 
     public async Task<ProductPricesResponse> GetPrices(int productId)
@@ -61,7 +59,7 @@ public class PriceService : IPriceService
         await EnsureSupplierIsActive(supplierId);
         await EnsureSupplierCodeIsAvailable(productId, supplierId, request.SupplierCode);
 
-        var cost = RoundMoney(request.Cost);
+        var cost = SalePriceCalculator.RoundMoney(request.Cost);
         var productSuppliers = await _productSupplierRepository.GetByProduct(productId);
         var productSupplier = productSuppliers.Find(ps => ps.SupplierId == supplierId);
 
@@ -141,7 +139,7 @@ public class PriceService : IPriceService
     {
         var product = await FindProduct(productId);
         var strategy = request.Strategy!.Value;
-        var value = RoundMoney(request.Value);
+        var value = SalePriceCalculator.RoundMoney(request.Value);
 
         product.SetPricingStrategy(strategy, value);
 
@@ -190,8 +188,6 @@ public class PriceService : IPriceService
         });
     }
 
-    /// <summary>Polimorfismo: cada estrategia sabe calcular su precio, sin ningún if por tipo.</summary>
-    /// <param name="exchangeRate">Null si no hace falta convertir: ver GetRateToCalculate.</param>
     private void RecalculateSalePrice(
         Product product,
         ProductSupplier preferred,
@@ -200,26 +196,16 @@ public class PriceService : IPriceService
         ChangeSource source,
         string reason)
     {
-        var strategy = _strategies[product.PricingStrategy];
-        var cost = preferred.Cost * (exchangeRate?.Rate ?? 1);
-        var newPrice = RoundMoney(strategy.Calculate(cost, product.StrategyValue, product.SalePrice));
-
-        if (newPrice > MaxSalePrice)
-            throw new DomainValidationException(
-                $"El precio calculado para {product.Name} es demasiado alto. Revisá el costo, la moneda y la estrategia.");
+        var newPrice = _calculator.Calculate(product, preferred.Cost, exchangeRate);
 
         // Un producto nuevo con precio manual todavía vale 0, y no hay nada que cambiar.
         if (newPrice != product.SalePrice)
             AddToHistory(product.UpdateSalePrice(newPrice, userId, source, reason, exchangeRate?.Rate));
     }
 
-    /// <summary>
-    /// Pide la cotización solo si hace falta: con costo en pesos o precio manual se puede
-    /// trabajar aunque el servicio del dólar esté caído.
-    /// </summary>
     private async Task<ExchangeRateResponse?> GetRateToCalculate(Product product, ProductSupplier preferred)
     {
-        return preferred.Currency == Currency.USD && product.PricingStrategy != PricingStrategyType.Manual
+        return SalePriceCalculator.NeedsExchangeRate(product, preferred.Currency)
             ? await _exchangeRateService.GetCurrent()
             : null;
     }
@@ -281,6 +267,4 @@ public class PriceService : IPriceService
             throw new DuplicateEntityException(
                 $"El proveedor ya usa el código {existing.SupplierCode} para {existing.Product!.Name}.");
     }
-
-    private static decimal RoundMoney(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 }

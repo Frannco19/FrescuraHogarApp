@@ -33,6 +33,22 @@ public class ProductSupplierRepository : BaseRepository<ProductSupplier>, IProdu
             .ToListAsync();
     }
 
+    public async Task<List<ProductSupplier>> GetBySupplier(int supplierId)
+    {
+        return await _dbContext.ProductSuppliers
+            .Include(ps => ps.Product)
+            .Where(ps => ps.SupplierId == supplierId)
+            .ToListAsync();
+    }
+
+    public async Task<List<int>> GetProductIdsWithPreferred(List<int> productIds)
+    {
+        return await _dbContext.ProductSuppliers
+            .Where(ps => ps.IsPreferred && productIds.Contains(ps.ProductId))
+            .Select(ps => ps.ProductId)
+            .ToListAsync();
+    }
+
     public async Task<List<ProductSupplier>> GetPreferredInDollars()
     {
         return await _dbContext.ProductSuppliers

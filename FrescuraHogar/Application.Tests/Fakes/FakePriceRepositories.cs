@@ -34,6 +34,19 @@ public class FakeProductSupplierRepository : FakeRepository<ProductSupplier>, IP
         return found;
     }
 
+    public async Task<List<ProductSupplier>> GetBySupplier(int supplierId)
+    {
+        var found = _items.FindAll(ps => ps.SupplierId == supplierId);
+
+        foreach (var productSupplier in found)
+            await LoadRelated(productSupplier);
+
+        return found;
+    }
+
+    public Task<List<int>> GetProductIdsWithPreferred(List<int> productIds) => Task.FromResult(
+        _items.Where(ps => ps.IsPreferred && productIds.Contains(ps.ProductId)).Select(ps => ps.ProductId).ToList());
+
     public async Task<List<ProductSupplier>> GetPreferredInDollars()
     {
         var found = _items.Where(ps => ps.IsPreferred && ps.Currency == Currency.USD).ToList();

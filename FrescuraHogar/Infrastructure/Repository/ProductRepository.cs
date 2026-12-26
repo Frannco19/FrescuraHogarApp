@@ -54,6 +54,11 @@ public class ProductRepository : BaseRepository<Product>, IProductRepository
         return await _dbContext.Products.FirstOrDefaultAsync(p => p.InternalCode == internalCode.Trim());
     }
 
+    public async Task<List<Product>> GetByInternalCodes(List<string> internalCodes)
+    {
+        return await _dbContext.Products.Where(p => internalCodes.Contains(p.InternalCode)).ToListAsync();
+    }
+
     public async Task<Product?> GetByBarcode(string barcode)
     {
         return await _dbContext.Products.FirstOrDefaultAsync(p => p.Barcode == barcode.Trim());

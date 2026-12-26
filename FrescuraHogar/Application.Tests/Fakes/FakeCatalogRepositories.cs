@@ -59,6 +59,9 @@ public class FakeProductRepository : FakeRepository<Product>, IProductRepository
     public Task<Product?> GetByInternalCode(string internalCode) =>
         Task.FromResult(_items.Find(p => p.InternalCode == internalCode.Trim()));
 
+    public Task<List<Product>> GetByInternalCodes(List<string> internalCodes) =>
+        Task.FromResult(_items.FindAll(p => internalCodes.Contains(p.InternalCode)));
+
     public Task<Product?> GetByBarcode(string barcode) =>
         Task.FromResult(_items.Find(p => p.Barcode == barcode.Trim()));
 

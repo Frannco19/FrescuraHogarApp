@@ -1,9 +1,11 @@
+using System.Text;
 using Application.Interfaces;
 using Application.Models.Requests;
 using Application.Models.Responses;
 using Application.Services;
 using Application.Strategies;
 using Domain.Enums;
+using Infrastructure.Importers;
 using Infrastructure.Repository;
 using Infrastructure.Tests.Helpers;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +84,37 @@ public class PriceServiceTests : IClassFixture<PostgreSqlFixture>
         Assert.Equal((ChangeSource.Api, 1500m), (last.Source, last.ExchangeRateUsed));
     }
 
+    [Fact]
+    public async Task Import_PreviewSavesNothingAndConfirmSavesEverything()
+    {
+        await using var db = _fixture.CreateDbContext();
+        var (productId, userId, supplierIds) = await CreateProductWithTwoSuppliers(db);
+        var newProduct = await TestData.CreateProduct(db);
+        var csv = $"Código;Código interno;Costo\nA-1;;1.200,50\nA-2;{newProduct.InternalCode};300\n";
+
+        await using (var previewDb = _fixture.CreateDbContext())
+        {
+            var preview = await Import(previewDb, confirm: false);
+            Assert.False(preview.Applied);
+            Assert.Equal((1, 1, 0), (preview.Updated, preview.New, preview.Errors));
+        }
+
+        await using var otherDb = _fixture.CreateDbContext();
+        Assert.Equal(1400, (await CreateService(otherDb).GetPrices(productId)).SalePrice);
+
+        Assert.True((await Import(otherDb, confirm: true)).Applied);
+
+        await using var dbFinal = _fixture.CreateDbContext();
+        Assert.Equal(1680.70m, (await CreateService(dbFinal).GetPrices(productId)).SalePrice);
+        Assert.All((await CreateService(dbFinal).GetHistory(productId)).Take(2),
+            change => Assert.Equal(ChangeSource.Import, change.Source));
+        Assert.True(Assert.Single((await CreateService(dbFinal).GetPrices(newProduct.Id)).Suppliers).IsPreferred);
+
+        async Task<ImportResponse> Import(FrescuraHogarDbContext importDb, bool confirm) =>
+            await CreateImportService(importDb).ImportPrices(
+                supplierIds[0], "lista.csv", new MemoryStream(Encoding.UTF8.GetBytes(csv)), confirm, userId);
+    }
+
     private sealed class FixedExchangeRate : IExchangeRateService
     {
         public Task<ExchangeRateResponse> GetCurrent() =>
@@ -113,5 +146,18 @@ public class PriceServiceTests : IClassFixture<PostgreSqlFixture>
         new PriceHistoryRepository(db),
         new FixedExchangeRate(),
         new UnitOfWork(db),
+        CreateCalculator());
+
+    private static ImportService CreateImportService(FrescuraHogarDbContext db) => new(
+        [new CsvImporter()],
+        new SupplierRepository(db),
+        new ProductRepository(db),
+        new ProductSupplierRepository(db),
+        new PriceHistoryRepository(db),
+        new FixedExchangeRate(),
+        new UnitOfWork(db),
+        CreateCalculator());
+
+    private static SalePriceCalculator CreateCalculator() => new(
         [new ManualPriceStrategy(), new PercentageMarginStrategy(), new FixedAmountStrategy()]);
 }

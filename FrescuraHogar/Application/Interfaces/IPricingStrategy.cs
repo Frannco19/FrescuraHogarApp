@@ -4,7 +4,7 @@ namespace Application.Interfaces;
 
 /// <summary>
 /// Una forma de calcular el precio de venta. Para agregar otra alcanza con una clase nueva:
-/// PriceService no cambia.
+/// SalePriceCalculator no cambia.
 /// </summary>
 public interface IPricingStrategy
 {

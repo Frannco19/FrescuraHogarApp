@@ -11,6 +11,7 @@ public interface IProductRepository : IBaseRepository<Product>
     Task<Product?> GetWithCategory(int id);
 
     Task<Product?> GetByInternalCode(string internalCode);
+    Task<List<Product>> GetByInternalCodes(List<string> internalCodes);
     Task<Product?> GetByBarcode(string barcode);
     Task<List<Product>> GetLowStock();
 }
