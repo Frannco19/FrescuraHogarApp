@@ -14,10 +14,13 @@ namespace Application.Services;
 /// </summary>
 public class PriceService : IPriceService
 {
+    private const decimal MaxSalePrice = 999_999_999;
+
     private readonly IProductRepository _productRepository;
     private readonly ISupplierRepository _supplierRepository;
     private readonly IProductSupplierRepository _productSupplierRepository;
     private readonly IPriceHistoryRepository _priceHistoryRepository;
+    private readonly IExchangeRateService _exchangeRateService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly Dictionary<PricingStrategyType, IPricingStrategy> _strategies;
 
@@ -26,6 +29,7 @@ public class PriceService : IPriceService
         ISupplierRepository supplierRepository,
         IProductSupplierRepository productSupplierRepository,
         IPriceHistoryRepository priceHistoryRepository,
+        IExchangeRateService exchangeRateService,
         IUnitOfWork unitOfWork,
         IEnumerable<IPricingStrategy> strategies)
     {
@@ -33,6 +37,7 @@ public class PriceService : IPriceService
         _supplierRepository = supplierRepository;
         _productSupplierRepository = productSupplierRepository;
         _priceHistoryRepository = priceHistoryRepository;
+        _exchangeRateService = exchangeRateService;
         _unitOfWork = unitOfWork;
         _strategies = strategies.ToDictionary(strategy => strategy.Type);
     }
@@ -52,9 +57,6 @@ public class PriceService : IPriceService
     public async Task<ProductPricesResponse> SetSupplierCost(
         int productId, int supplierId, SupplierCostRequest request, int userId)
     {
-        if (request.Currency != Currency.ARS)
-            throw new DomainValidationException("Por ahora los costos se cargan en pesos (ARS).");
-
         var product = await FindProduct(productId);
         await EnsureSupplierIsActive(supplierId);
         await EnsureSupplierCodeIsAvailable(productId, supplierId, request.SupplierCode);
@@ -84,7 +86,8 @@ public class PriceService : IPriceService
             productSupplier.MarkAsPreferred();
 
         if (productSupplier.IsPreferred)
-            RecalculateSalePrice(product, productSupplier, userId, request.Reason ?? "Cambio de costo");
+            RecalculateSalePrice(product, productSupplier, await GetRateToCalculate(product, productSupplier),
+                userId, ChangeSource.Manual, request.Reason ?? "Cambio de costo");
 
         await _unitOfWork.SaveChangesAsync();
         return await BuildResponse(product);
@@ -98,6 +101,9 @@ public class PriceService : IPriceService
         var productSuppliers = await _productSupplierRepository.GetByProduct(productId);
         var newPreferred = FindActive(productSuppliers, supplierId);
 
+        // Antes de abrir la transacción, para no tenerla esperando a un servicio externo.
+        var exchangeRate = await GetRateToCalculate(product, newPreferred);
+
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             // La base admite un solo preferido: primero se guarda la baja del anterior.
@@ -105,7 +111,8 @@ public class PriceService : IPriceService
             await _unitOfWork.SaveChangesAsync();
 
             newPreferred.MarkAsPreferred();
-            RecalculateSalePrice(product, newPreferred, userId, "Cambio de proveedor preferido");
+            RecalculateSalePrice(product, newPreferred, exchangeRate,
+                userId, ChangeSource.Manual, "Cambio de proveedor preferido");
             await _unitOfWork.SaveChangesAsync();
         });
 
@@ -149,23 +156,88 @@ public class PriceService : IPriceService
                 ?? throw new DomainValidationException(
                     "Para calcular el precio, primero cargá el costo de un proveedor.");
 
-            RecalculateSalePrice(product, preferred, userId, request.Reason ?? "Cambio de estrategia de precio");
+            RecalculateSalePrice(product, preferred, await GetRateToCalculate(product, preferred),
+                userId, ChangeSource.Manual, request.Reason ?? "Cambio de estrategia de precio");
         }
 
         await _unitOfWork.SaveChangesAsync();
         return await BuildResponse(product);
     }
 
+    public async Task<PriceRecalculationResponse> RecalculateDollarPrices(int userId)
+    {
+        var exchangeRate = await _exchangeRateService.GetCurrent();
+
+        return await _unitOfWork.ExecuteWithRetryAsync(async () =>
+        {
+            var updated = new List<UpdatedPriceResponse>();
+
+            foreach (var productSupplier in await _productSupplierRepository.GetPreferredInDollars())
+            {
+                var product = productSupplier.Product!;
+                var previousPrice = product.SalePrice;
+
+                RecalculateSalePrice(product, productSupplier, exchangeRate,
+                    userId, ChangeSource.Api, "Cambio de cotización del dólar");
+
+                if (product.SalePrice != previousPrice)
+                    updated.Add(new UpdatedPriceResponse(
+                        product.Id, product.Name, previousPrice, product.SalePrice));
+            }
+
+            await _unitOfWork.SaveChangesAsync();
+            return new PriceRecalculationResponse { ExchangeRate = exchangeRate, UpdatedProducts = updated };
+        });
+    }
+
     /// <summary>Polimorfismo: cada estrategia sabe calcular su precio, sin ningún if por tipo.</summary>
-    private void RecalculateSalePrice(Product product, ProductSupplier preferred, int userId, string reason)
+    /// <param name="exchangeRate">Null si no hace falta convertir: ver GetRateToCalculate.</param>
+    private void RecalculateSalePrice(
+        Product product,
+        ProductSupplier preferred,
+        ExchangeRateResponse? exchangeRate,
+        int userId,
+        ChangeSource source,
+        string reason)
     {
         var strategy = _strategies[product.PricingStrategy];
-        var newPrice = RoundMoney(
-            strategy.Calculate(preferred.Cost, product.StrategyValue, product.SalePrice));
+        var cost = preferred.Cost * (exchangeRate?.Rate ?? 1);
+        var newPrice = RoundMoney(strategy.Calculate(cost, product.StrategyValue, product.SalePrice));
+
+        if (newPrice > MaxSalePrice)
+            throw new DomainValidationException(
+                $"El precio calculado para {product.Name} es demasiado alto. Revisá el costo, la moneda y la estrategia.");
 
         // Un producto nuevo con precio manual todavía vale 0, y no hay nada que cambiar.
         if (newPrice != product.SalePrice)
-            AddToHistory(product.UpdateSalePrice(newPrice, userId, ChangeSource.Manual, reason));
+            AddToHistory(product.UpdateSalePrice(newPrice, userId, source, reason, exchangeRate?.Rate));
+    }
+
+    /// <summary>
+    /// Pide la cotización solo si hace falta: con costo en pesos o precio manual se puede
+    /// trabajar aunque el servicio del dólar esté caído.
+    /// </summary>
+    private async Task<ExchangeRateResponse?> GetRateToCalculate(Product product, ProductSupplier preferred)
+    {
+        return preferred.Currency == Currency.USD && product.PricingStrategy != PricingStrategyType.Manual
+            ? await _exchangeRateService.GetCurrent()
+            : null;
+    }
+
+    /// <summary>Para consultar costos, la falta de cotización no es un error.</summary>
+    private async Task<ExchangeRateResponse?> GetRateToCompare(List<ProductSupplier> productSuppliers)
+    {
+        if (!productSuppliers.Exists(ps => ps.Currency == Currency.USD))
+            return null;
+
+        try
+        {
+            return await _exchangeRateService.GetCurrent();
+        }
+        catch (ExternalServiceException)
+        {
+            return null;
+        }
     }
 
     private void AddToHistory(PriceHistory? change)
@@ -177,9 +249,9 @@ public class PriceService : IPriceService
     private async Task<ProductPricesResponse> BuildResponse(Product product)
     {
         var productSuppliers = await _productSupplierRepository.GetByProduct(product.Id);
+        var active = productSuppliers.FindAll(ps => ps.IsActive);
 
-        return ProductPricesResponse.From(
-            product, productSuppliers.Where(ps => ps.IsActive).OrderBy(ps => ps.Cost));
+        return ProductPricesResponse.From(product, active, await GetRateToCompare(active));
     }
 
     private async Task<Product> FindProduct(int id)

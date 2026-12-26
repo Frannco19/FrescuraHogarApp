@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Domain.Enums;
 using Domain.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,6 +30,16 @@ public class ProductSupplierRepository : BaseRepository<ProductSupplier>, IProdu
             .Include(ps => ps.Supplier)
             .Where(ps => ps.ProductId == productId)
             .OrderBy(ps => ps.Supplier!.BusinessName)
+            .ToListAsync();
+    }
+
+    public async Task<List<ProductSupplier>> GetPreferredInDollars()
+    {
+        return await _dbContext.ProductSuppliers
+            .Include(ps => ps.Product)
+            .Where(ps => ps.IsPreferred && ps.Currency == Currency.USD)
+            .Where(ps => ps.Product!.IsActive && ps.Product.PricingStrategy != PricingStrategyType.Manual)
+            .OrderBy(ps => ps.Product!.Name)
             .ToListAsync();
     }
 }

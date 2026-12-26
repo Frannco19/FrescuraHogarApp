@@ -40,6 +40,10 @@ public class PriceEndpointTests : IClassFixture<FrescuraHogarApiFactory>
         var history = await ReadJson(await employee.GetAsync($"{url}/history"));
         Assert.Equal(["Sale", "Cost"], history.EnumerateArray().Select(h => h.GetProperty("priceType").GetString()));
 
+        Assert.Equal(HttpStatusCode.OK, (await employee.GetAsync("/api/exchange-rate")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync("/api/price/recalculate", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await employee.PostAsync("/api/price/recalculate", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await employee.PutAsJsonAsync($"{url}/sale", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await employee.PutAsJsonAsync($"{url}/supplier/{supplierId}", new { })).StatusCode);

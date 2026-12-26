@@ -1,4 +1,6 @@
+using Application.Interfaces;
 using Application.Models.Requests;
+using Application.Models.Responses;
 using Application.Services;
 using Application.Strategies;
 using Domain.Enums;
@@ -56,6 +58,36 @@ public class PriceServiceTests : IClassFixture<PostgreSqlFixture>
         Assert.Equal(supplierIds[0], prices.Suppliers.Single(s => s.IsPreferred).SupplierId);
     }
 
+    [Fact]
+    public async Task RecalculateDollarPrices_OnlyChangesCalculatedPricesInDollars()
+    {
+        await using var db = _fixture.CreateDbContext();
+        var (productId, userId, supplierIds) = await CreateProductWithTwoSuppliers(db);
+        var service = CreateService(db);
+
+        // El segundo proveedor pasa a dólares, pero el preferido sigue en pesos: no hay nada que recalcular.
+        await service.SetSupplierCost(productId, supplierIds[1],
+            new SupplierCostRequest { SupplierCode = "B-1", Cost = 2, Currency = Currency.USD }, userId);
+        Assert.Empty((await service.RecalculateDollarPrices(userId)).UpdatedProducts);
+
+        await service.SetPreferredSupplier(productId, supplierIds[1], userId);
+        await db.Products.Where(p => p.Id == productId)
+            .ExecuteUpdateAsync(update => update.SetProperty(p => p.SalePrice, 1));
+
+        await using var otherDb = _fixture.CreateDbContext();
+        var updated = Assert.Single((await CreateService(otherDb).RecalculateDollarPrices(userId)).UpdatedProducts);
+        Assert.Equal((productId, 1m, 4200m), (updated.ProductId, updated.PreviousPrice, updated.NewPrice));
+
+        var last = (await CreateService(otherDb).GetHistory(productId))[0];
+        Assert.Equal((ChangeSource.Api, 1500m), (last.Source, last.ExchangeRateUsed));
+    }
+
+    private sealed class FixedExchangeRate : IExchangeRateService
+    {
+        public Task<ExchangeRateResponse> GetCurrent() =>
+            Task.FromResult(new ExchangeRateResponse(1500, DateTime.UtcNow));
+    }
+
     private static async Task<(int ProductId, int UserId, int[] SupplierIds)> CreateProductWithTwoSuppliers(
         FrescuraHogarDbContext db)
     {
@@ -79,6 +111,7 @@ public class PriceServiceTests : IClassFixture<PostgreSqlFixture>
         new SupplierRepository(db),
         new ProductSupplierRepository(db),
         new PriceHistoryRepository(db),
+        new FixedExchangeRate(),
         new UnitOfWork(db),
         [new ManualPriceStrategy(), new PercentageMarginStrategy(), new FixedAmountStrategy()]);
 }

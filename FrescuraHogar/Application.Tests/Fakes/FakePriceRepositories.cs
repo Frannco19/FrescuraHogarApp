@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Domain.Enums;
 using Domain.Interfaces;
 
 namespace Application.Tests.Fakes;
@@ -31,6 +32,17 @@ public class FakeProductSupplierRepository : FakeRepository<ProductSupplier>, IP
             await LoadRelated(productSupplier);
 
         return found;
+    }
+
+    public async Task<List<ProductSupplier>> GetPreferredInDollars()
+    {
+        var found = _items.Where(ps => ps.IsPreferred && ps.Currency == Currency.USD).ToList();
+
+        foreach (var productSupplier in found)
+            await LoadRelated(productSupplier);
+
+        return found.FindAll(ps =>
+            ps.Product!.IsActive && ps.Product.PricingStrategy != PricingStrategyType.Manual);
     }
 
     private async Task<ProductSupplier> LoadRelated(ProductSupplier item)

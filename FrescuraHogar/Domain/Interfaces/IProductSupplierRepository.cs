@@ -11,4 +11,9 @@ public interface IProductSupplierRepository : IBaseRepository<ProductSupplier>
 
     /// <summary>Todos los proveedores de un producto, para comparar costos.</summary>
     Task<List<ProductSupplier>> GetByProduct(int productId);
+
+    /// <summary>
+    /// Proveedores preferidos con costo en dólares, de productos activos cuyo precio se calcula.
+    /// </summary>
+    Task<List<ProductSupplier>> GetPreferredInDollars();
 }

@@ -58,6 +58,14 @@ public class PriceController : ControllerBase
         return await _priceService.SetPreferredSupplier(productId, supplierId, User.GetUserId());
     }
 
+    /// <summary>Aplica la cotización de hoy a los precios calculados sobre un costo en dólares.</summary>
+    [HttpPost("/api/price/recalculate")]
+    [Authorize(Roles = nameof(Role.Admin))]
+    public async Task<PriceRecalculationResponse> RecalculateDollarPrices()
+    {
+        return await _priceService.RecalculateDollarPrices(User.GetUserId());
+    }
+
     /// <summary>Quita el proveedor del producto. Su historial de costos se conserva.</summary>
     [HttpDelete("supplier/{supplierId:int}")]
     [Authorize(Roles = nameof(Role.Admin))]

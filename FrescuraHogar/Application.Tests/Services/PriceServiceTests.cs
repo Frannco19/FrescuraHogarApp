@@ -12,6 +12,7 @@ namespace Application.Tests.Services;
 
 public class PriceServiceTests
 {
+    private readonly FakeExchangeRateService _exchangeRate = new();
     private readonly FakeSupplierRepository _suppliers = new();
     private readonly FakeProductRepository _products = new(new FakeCategoryRepository());
     private readonly PriceService _service;
@@ -27,7 +28,7 @@ public class PriceServiceTests
             [new ManualPriceStrategy(), new PercentageMarginStrategy(), new FixedAmountStrategy()];
         _service = new PriceService(
             _products, _suppliers, new FakeProductSupplierRepository(_products, _suppliers),
-            new FakePriceHistoryRepository(users), new FakeUnitOfWork(), strategies);
+            new FakePriceHistoryRepository(users), _exchangeRate, new FakeUnitOfWork(), strategies);
 
         var user = new User("Franco", "admin@test.com", "hash", Role.Admin);
         var product = new Product("LAV-1", "Lavandina 1L", categoryId: 1, "unidad");
@@ -153,15 +154,68 @@ public class PriceServiceTests
 
         (await _suppliers.Get(_southId))!.Deactivate();
         await Assert.ThrowsAsync<DomainValidationException>(() => SetCost(_southId, 900));
-
-        request.Currency = Currency.USD;
-        await Assert.ThrowsAsync<DomainValidationException>(
-            () => _service.SetSupplierCost(_productId, _northId, request, _userId));
     }
 
-    private Task<ProductPricesResponse> SetCost(int supplierId, decimal cost) =>
+    [Fact]
+    public async Task DollarCost_IsConvertedAndTheRateIsRecorded()
+    {
+        await SetCost(_northId, 2, Currency.USD);
+        var prices = await SetSalePrice(PricingStrategyType.PercentageMargin, 40);
+        Assert.Equal(4200, prices.SalePrice);
+
+        // 2900 pesos es más barato que 2 dólares a 1500.
+        prices = await SetCost(_southId, 2900);
+        Assert.Equal([2900, 3000], prices.Suppliers.Select(s => s.CostInPesos));
+        Assert.Equal(1500, prices.ExchangeRate!.Rate);
+
+        var sale = (await _service.GetHistory(_productId)).First(h => h.PriceType == PriceType.Sale);
+        Assert.Equal(1500, sale.ExchangeRateUsed);
+    }
+
+    [Fact]
+    public async Task RecalculateDollarPrices_AppliesTheNewRateOnce()
+    {
+        await SetCost(_northId, 2, Currency.USD);
+        await SetSalePrice(PricingStrategyType.PercentageMargin, 40);
+        _exchangeRate.Rate = 1600;
+
+        var updated = Assert.Single((await _service.RecalculateDollarPrices(_userId)).UpdatedProducts);
+        Assert.Equal((4200m, 4480m), (updated.PreviousPrice, updated.NewPrice));
+        Assert.Equal(ChangeSource.Api, (await _service.GetHistory(_productId))[0].Source);
+
+        Assert.Empty((await _service.RecalculateDollarPrices(_userId)).UpdatedProducts);
+    }
+
+    [Fact]
+    public async Task WithoutExchangeRate_OnlyCalculatedDollarPricesFail()
+    {
+        _exchangeRate.Rate = null;
+
+        // Cargar el costo y poner un precio a mano no necesita la cotización.
+        var prices = await SetCost(_northId, 2, Currency.USD);
+        Assert.Null(Assert.Single(prices.Suppliers).CostInPesos);
+        Assert.Equal(5000, (await SetSalePrice(PricingStrategyType.Manual, 5000)).SalePrice);
+
+        await Assert.ThrowsAsync<ExternalServiceException>(
+            () => SetSalePrice(PricingStrategyType.PercentageMargin, 40));
+        Assert.Equal(5000, (await _products.Get(_productId))!.SalePrice);
+    }
+
+    [Fact]
+    public async Task CalculatedPrice_ThatIsTooHigh_Throws()
+    {
+        await SetCost(_northId, 900_000_000);
+
+        await Assert.ThrowsAsync<DomainValidationException>(
+            () => SetSalePrice(PricingStrategyType.PercentageMargin, 40));
+    }
+
+    private Task<ProductPricesResponse> SetCost(int supplierId, decimal cost, Currency currency = Currency.ARS) =>
         _service.SetSupplierCost(
-            _productId, supplierId, new SupplierCostRequest { SupplierCode = "A-1", Cost = cost }, _userId);
+            _productId,
+            supplierId,
+            new SupplierCostRequest { SupplierCode = "A-1", Cost = cost, Currency = currency },
+            _userId);
 
     private Task<ProductPricesResponse> SetSalePrice(PricingStrategyType strategy, decimal value) =>
         _service.SetSalePrice(_productId, new SalePriceRequest { Strategy = strategy, Value = value }, _userId);

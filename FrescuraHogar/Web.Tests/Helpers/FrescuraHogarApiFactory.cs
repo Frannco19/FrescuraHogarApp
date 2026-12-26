@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Application.Interfaces;
 using Application.Tests.Fakes;
 using Domain.Interfaces;
 using Microsoft.AspNetCore.Hosting;
@@ -55,6 +56,7 @@ public class FrescuraHogarApiFactory : WebApplicationFactory<Program>
             var suppliers = new FakeSupplierRepository();
             var categories = new FakeCategoryRepository();
             var products = new FakeProductRepository(categories);
+            services.AddSingleton<IExchangeRateService>(new FakeExchangeRateService());
             services.AddSingleton<IUnitOfWork>(new FakeUnitOfWork());
             services.AddSingleton<IUserRepository>(users);
             services.AddSingleton<ISupplierRepository>(suppliers);
